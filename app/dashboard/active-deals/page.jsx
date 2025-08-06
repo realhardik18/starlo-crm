@@ -1,17 +1,10 @@
 'use client';
 import Link from "next/link";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import Sidenav from "@/components/Sidenav";
-import {
-    ExternalLink,
-    Trash2,
-    ChevronLeft,
-    ChevronsLeft,
-    ChevronRight,
-    ChevronsRight
-} from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import {
     Dialog,
     DialogContent,
@@ -36,6 +29,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Trash2 } from "lucide-react";
 import {
     AlertDialog,
     AlertDialogContent,
@@ -76,21 +70,6 @@ const calculateViewBasedPayment = (deal, views) => {
     return payment;
 };
 
-// Remove duplicate formatLastUpdated definition if present
-const formatLastUpdated = (date) => {
-    if (!date) return 'Never';
-    const now = new Date();
-    const diff = Math.abs(now - new Date(date));
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(minutes / 60);
-    const days = Math.floor(hours / 24);
-
-    if (days > 0) return `${days} day${days > 1 ? 's' : ''} ago`;
-    if (hours > 0) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
-    if (minutes > 0) return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
-    return 'Just now';
-};
-
 export default function Active() {
     const [ActiveInfluencers, setActiveInfluencers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -116,10 +95,6 @@ export default function Active() {
     const [isAdmin, setIsAdmin] = useState(false); // Add this
     const [hasFetched, setHasFetched] = useState(false); // <-- add this
     const [initialLoad, setInitialLoad] = useState(true); // Add this to track initial page load
-
-    // Pagination state
-    const [currentPage, setCurrentPage] = useState(1);
-    const [pageSize, setPageSize] = useState(15);
 
     const VALID_STAGES = [
         'active-deals',
@@ -784,155 +759,62 @@ export default function Active() {
         return ranges[dateFilter] || null;
     };
 
-    // Memoize filtered influencers for performance
-    const filteredInfluencers = useMemo(() => {
-        return ActiveInfluencers.filter(influencer => {
-            const searchLower = searchQuery.toLowerCase();
-            const matchesSearch = influencer.name?.toLowerCase().includes(searchLower) ||
-                influencer.email?.toLowerCase().includes(searchLower) ||
-                influencer.platforms?.some(platform => 
-                    platform.toLowerCase().includes(searchLower)
-                );
-                
-            // Get actual view count from viewsData
-            const viewData = viewsData[influencer._id] || { totalViews: 0 };
-            const actualViews = viewData.totalViews || 0;
-                
-            const matchesViews = !viewsFilter || 
-                (viewsFilter === "lt10k" && actualViews < 10000) ||
-                (viewsFilter === "10k-100k" && actualViews >= 10000 && actualViews < 100000) ||
-                (viewsFilter === "gt100k" && actualViews >= 100000);
+    const filteredInfluencers = ActiveInfluencers.filter(influencer => {
+        const searchLower = searchQuery.toLowerCase();
+        const matchesSearch = influencer.name?.toLowerCase().includes(searchLower) ||
+            influencer.email?.toLowerCase().includes(searchLower) ||
+            influencer.platforms?.some(platform => 
+                platform.toLowerCase().includes(searchLower)
+            );
             
-            let matchesDate = true;
-            if (dateFilter) {
-                const dateRange = getDateFilterRange();
-                if (dateRange) {
-                    const createdAt = new Date(influencer.createdAt);
-                    matchesDate = createdAt >= dateRange;
-                }
+        // Get actual view count from viewsData
+        const viewData = viewsData[influencer._id] || { totalViews: 0 };
+        const actualViews = viewData.totalViews || 0;
+            
+        const matchesViews = !viewsFilter || 
+            (viewsFilter === "lt10k" && actualViews < 10000) ||
+            (viewsFilter === "10k-100k" && actualViews >= 10000 && actualViews < 100000) ||
+            (viewsFilter === "gt100k" && actualViews >= 100000);
+        
+        let matchesDate = true;
+        if (dateFilter) {
+            const dateRange = getDateFilterRange();
+            if (dateRange) {
+                const createdAt = new Date(influencer.createdAt);
+                matchesDate = createdAt >= dateRange;
             }
-                
-            return matchesSearch && matchesViews && matchesDate;
-        });
-    }, [ActiveInfluencers, searchQuery, viewsFilter, dateFilter, viewsData]);
-
-    // Pagination calculations
-    const totalPages = Math.ceil(filteredInfluencers.length / pageSize) || 1;
-    const paginatedInfluencers = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return filteredInfluencers.slice(start, start + pageSize);
-    }, [filteredInfluencers, currentPage, pageSize]);
-
-    // Reset to first page when filters/search change
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [searchQuery, viewsFilter, dateFilter, sortBy, ActiveInfluencers.length]);
-
-    // Pagination controls
-    const renderPagination = () => (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mt-2 px-2">
-            <div className="flex items-center gap-2">
-                <button
-                    className="p-1 rounded hover:bg-gray-200 disabled:opacity-50"
-                    onClick={() => setCurrentPage(1)}
-                    disabled={currentPage === 1}
-                    aria-label="First page"
-                >
-                    <ChevronsLeft className="w-4 h-4" />
-                </button>
-                <button
-                    className="p-1 rounded hover:bg-gray-200 disabled:opacity-50"
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    aria-label="Previous page"
-                >
-                    <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="text-xs font-medium">
-                    Page {currentPage} of {totalPages}
-                </span>
-                <button
-                    className="p-1 rounded hover:bg-gray-200 disabled:opacity-50"
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages || totalPages === 0}
-                    aria-label="Next page"
-                >
-                    <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                    className="p-1 rounded hover:bg-gray-200 disabled:opacity-50"
-                    onClick={() => setCurrentPage(totalPages)}
-                    disabled={currentPage === totalPages || totalPages === 0}
-                    aria-label="Last page"
-                >
-                    <ChevronsRight className="w-4 h-4" />
-                </button>
-            </div>
-            <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500">Rows per page:</span>
-                <select
-                    className="border rounded px-1 py-0.5 text-xs"
-                    value={pageSize}
-                    onChange={e => {
-                        setPageSize(Number(e.target.value));
-                        setCurrentPage(1);
-                    }}
-                >
-                    {[10, 15, 25, 50, 100].map(size => (
-                        <option key={size} value={size}>{size}</option>
-                    ))}
-                </select>
-                <span className="text-xs text-gray-500">
-                    Showing {paginatedInfluencers.length} of {filteredInfluencers.length} filtered, {ActiveInfluencers.length} total
-                </span>
-            </div>
-        </div>
-    );
-
-    // Function to render table body content based on loading and data state
-    const renderTableContent = () => {
-        // Show loading spinner during initial fetch or when explicitly loading
-        if (initialLoad || (loading && !hasFetched)) {
-            return (
-                <tr>
-                    <td colSpan="9" className="text-center p-10">
-                        <div className="flex flex-col items-center justify-center">
-                            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mb-3"></div>
-                            <p className="text-gray-500">Loading influencers...</p>
-                        </div>
-                    </td>
-                </tr>
-            );
         }
+            
+        return matchesSearch && matchesViews && matchesDate;
+    });
+
+    // Function to format date in a human-readable way
+    const formatLastUpdated = (date) => {
+        if (!date) return 'Never';
         
-        if (filteredInfluencers.length === 0) {
-            return (
-                <tr>
-                    <td colSpan="9" className="text-center p-10 text-gray-500">
-                        <div className="flex flex-col items-center justify-center">
-                            <p className="text-gray-700 font-medium">Loading data..</p>                        
-                        </div>
-                    </td>
-                </tr>
-            );
-        }
+        const now = new Date();
+        const diff = Math.abs(now - new Date(date));
+        const minutes = Math.floor(diff / 60000);
+        const hours = Math.floor(minutes / 60);
+        const days = Math.floor(hours / 24);
         
-        // Data is available
-        return paginatedInfluencers.map((influencer, index) => (
-            <tr 
-                key={influencer._id} 
-                className={`hover:bg-blue-50 transition-colors ${
-                    index % 2 === 0 ? "bg-white" : "bg-gray-50"
-                } ${
-                    influencer.current_stage === "removed" ? "bg-red-50 hover:bg-red-100" : ""
-                }`}
-            >
-                {renderInfluencerRow(influencer).props.children}
-            </tr>
-        ));
+        if (days > 0) return `${days} day${days > 1 ? 's' : ''} ago`;
+        if (hours > 0) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+        if (minutes > 0) return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+        return 'Just now';
     };
 
-    // Add or update this function inside your component (Active)
+    // Add formatDate function
+    const formatDate = (dateString) => {
+        if (!dateString) return "N/A";
+        const date = new Date(dateString);
+        return date.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+        });
+    };
+
     const renderInfluencerRow = (influencer) => {
         // Get view count and promo links for this influencer
         const promoLinks = influencer.promoLinks || [];
@@ -1011,7 +893,7 @@ export default function Active() {
                             <div className="text-xs mt-1 font-medium">
                                 <span className={costPerThousandViews < 5 ? "text-green-600" : costPerThousandViews < 10 ? "text-blue-600" : "text-orange-600"}>
                                     ${costPerThousandViews.toFixed(2)} CPTV
-                            </span>
+                                </span>
                             </div>
                         )}
                         <div className="text-xs space-y-1.5 mt-1.5 max-w-xs">
@@ -1167,36 +1049,80 @@ export default function Active() {
                             <span className="text-xs text-gray-500">No deal structure</span>
                         )}
                     </div>
-                </div>
-            </td>
-            <td className="p-3 sm:p-4">
-                <div className="flex flex-col space-y-2">
-                    <Button 
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEditClick(influencer)}
-                        className="text-xs"
-                    >
-                        Edit
-                    </Button>
-                    <Button 
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEditDealsAndLinksClick(influencer)}
-                        className="text-xs"
-                    >
-                        Deals & Links
-                    </Button>
-                </div>
-            </td>
-        </tr>
-    );
+                </td>
+                <td className="p-3 sm:p-4">
+                    <div className="flex flex-col space-y-2">
+                        <Button 
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEditClick(influencer)}
+                            className="text-xs"
+                        >
+                            Edit
+                        </Button>
+                        <Button 
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEditDealsAndLinksClick(influencer)}
+                            className="text-xs"
+                        >
+                            Deals & Links
+                        </Button>
+                    </div>
+                </td>
+            </tr>
+        );
+    };
+
+    // Function to render table body content based on loading and data state
+    const renderTableContent = () => {
+        // Show loading spinner during initial fetch or when explicitly loading
+        if (initialLoad || (loading && !hasFetched)) {
+            return (
+                <tr>
+                    <td colSpan="9" className="text-center p-10">
+                        <div className="flex flex-col items-center justify-center">
+                            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mb-3"></div>
+                            <p className="text-gray-500">Loading influencers...</p>
+                        </div>
+                    </td>
+                </tr>
+            );
+        }
+        
+        console.log(filteredInfluencers)
+        if (filteredInfluencers.length === 0) {
+            return (
+                <tr>
+                    <td colSpan="9" className="text-center p-10 text-gray-500">
+                        <div className="flex flex-col items-center justify-center">
+                            <p className="text-gray-700 font-medium">Loading data..</p>                        
+                        </div>
+                    </td>
+                </tr>
+            );
+        }
+        
+        // Data is available
+        return filteredInfluencers.map((influencer, index) => (
+            <tr 
+                key={influencer._id} 
+                className={`hover:bg-blue-50 transition-colors ${
+                    index % 2 === 0 ? "bg-white" : "bg-gray-50"
+                } ${
+                    influencer.current_stage === "removed" ? "bg-red-50 hover:bg-red-100" : ""
+                }`}
+            >
+                {renderInfluencerRow(influencer).props.children}
+            </tr>
+        ));
+    };
 
     return (
-        <div className="flex min-h-screen bg-gray-50">
+        <div className="flex min-h-screen bg-gray-50">            
             <div className="flex min-h-screen bg-gray-50 w-full overflow-x-auto">
                 <Sidenav />
-                <div className="w-full max-w-[1400px] mx-auto px-2 sm:px-4 lg:px-6 py-4">
+                <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
                     <div className="flex justify-between items-center mb-6">
                         <h1 className="text-2xl font-bold text-gray-800">Active Deals</h1>
                         <Button 
@@ -1255,7 +1181,7 @@ export default function Active() {
                         </div>
                     )}
                     
-                    <div className="bg-white p-2 md:p-4 rounded-lg shadow-lg border border-gray-100">
+                    <div className="bg-white p-4 md:p-6 rounded-lg shadow-lg border border-gray-100">
                         <div className="flex flex-col lg:flex-row justify-between gap-4 mb-6">
                             <div className="flex flex-col sm:flex-row gap-4 flex-1 w-full">
                                 <Input
@@ -1350,18 +1276,18 @@ export default function Active() {
                         <div className="relative">
                             <div className="overflow-x-auto">
                                 <div className="max-h-[calc(100vh-300px)] md:max-h-[calc(100vh-320px)] overflow-y-auto rounded-md border shadow-sm">
-                                    <table className="w-full border-collapse bg-white min-w-[900px] text-xs">
+                                    <table className="w-full border-collapse bg-white min-w-[800px]">
                                         <thead className="sticky top-0 bg-gray-100 border-b z-10">
                                             <tr>
-                                                <th className="text-left p-2 font-semibold text-gray-700 whitespace-nowrap">Name</th>
-                                                <th className="text-left p-2 font-semibold text-gray-700 whitespace-nowrap">Platforms</th>
-                                                <th className="text-left p-2 font-semibold text-gray-700 whitespace-nowrap">Views</th>
-                                                <th className="text-left p-2 font-semibold text-gray-700 whitespace-nowrap">Contact</th>
-                                                <th className="text-left p-2 font-semibold text-gray-700 whitespace-nowrap">
+                                                <th className="text-left p-3 sm:p-4 font-semibold text-gray-700 text-sm">Name</th>
+                                                <th className="text-left p-3 sm:p-4 font-semibold text-gray-700 text-sm">Platforms</th>
+                                                <th className="text-left p-3 sm:p-4 font-semibold text-gray-700 text-sm">Views</th>
+                                                <th className="text-left p-3 sm:p-4 font-semibold text-gray-700 text-sm">Contact Methods</th>
+                                                <th className="text-left p-3 sm:p-4 font-semibold text-gray-700 text-sm">
                                                     Deal Structure
                                                     <span className="text-xs font-normal text-gray-500 block">Optional</span>
                                                 </th>
-                                                <th className="text-left p-2 font-semibold text-gray-700 whitespace-nowrap">Actions</th>
+                                                <th className="text-left p-3 sm:p-4 font-semibold text-gray-700 text-sm">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-100">
@@ -1369,7 +1295,11 @@ export default function Active() {
                                         </tbody>
                                     </table>
                                 </div>
-                                {renderPagination()}
+                                {filteredInfluencers.length > 0 && (
+                                    <div className="mt-4 text-sm text-gray-500">
+                                        Showing {filteredInfluencers.length} of {ActiveInfluencers.length} influencers
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -1777,26 +1707,28 @@ export default function Active() {
                                                 {isUpdatingViews ? 'Updating...' : 'Refresh Views'}
                                             </Button>
                                         </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <div>
-                                                <label className="text-sm font-medium mb-2 block">Add Promo Link</label>
-                                                <div className="flex gap-2">
-                                                    <Input
-                                                        type="text"
-                                                        placeholder="Enter URL"
-                                                        className="flex-1 shadow-sm"
-                                                        value={newLink}
-                                                        onChange={(e) => setNewLink(e.target.value)}
-                                                    />
-                                                    <Button 
-                                                        onClick={handleAddPromoLink}
-                                                        className="whitespace-nowrap"
-                                                    >
-                                                        Add Link
-                                                    </Button>
-                                                </div>
+                                        
+                                        <div className="flex flex-col sm:flex-row gap-2">
+                                            <div className="flex-1">
+                                                <Input
+                                                    value={newLink}
+                                                    onChange={(e) => setNewLink(e.target.value)}
+                                                    placeholder="Enter new promo link"
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Enter") {
+                                                            e.preventDefault();
+                                                            handleAddPromoLink();
+                                                        }
+                                                    }}
+                                                />
                                                 {linkError && <p className="text-red-500 text-xs mt-1">{linkError}</p>}
                                             </div>
+                                            <Button 
+                                                onClick={handleAddPromoLink}
+                                                className="w-full sm:w-auto"
+                                            >
+                                                Add Link
+                                            </Button>
                                         </div>
                                         
                                         <div className="mt-4">
@@ -1804,7 +1736,7 @@ export default function Active() {
                                             <div className="border rounded-md overflow-hidden">
                                                 <div className="max-h-48 overflow-y-auto">
                                                     {editedData.promoLinks?.filter(link => link.dealIndex === selectedDealIndex).length > 0 ? (
-                                                        <div className="divide-y divide-gray-200">
+                                                        <div className="divide-y divide-gray-100">
                                                             {editedData.promoLinks
                                                                 .filter(link => link.dealIndex === selectedDealIndex)
                                                                 .map((link, index) => (
